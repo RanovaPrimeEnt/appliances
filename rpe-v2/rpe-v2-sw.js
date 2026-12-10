@@ -1,4 +1,4 @@
-const CACHE="ranova-rpe-v2-shell-v105";
+const CACHE="ranova-rpe-v2-shell-v106";
 const IMAGE_CACHE="ranova-rpe-v2-images-v1";
 const CORE=[
   "../all/fonts/inter-0.woff2",
@@ -13,7 +13,7 @@ const CORE=[
   "./",
   "./index.html",
   "./offline-marketplace.json",
-  "./app.js?v=20261210-card-navigation",
+  "./app.js?v=20261210-card-performance",
   "./config.js",
   "./design-system.css",
   "./customer-icon.svg",

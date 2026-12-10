@@ -397,6 +397,7 @@ function showPanel(id){
   // Paint the destination first. Any database refresh happens only after
   // the browser has displayed the tapped section.
   afterPaint(()=>{
+    if(activePanelId!==id)return;
     if(id==="notifPanel"){if(!panelIsPainted(id)){renderNotifications();markPanelPainted(id)}markNotificationsRead().catch(()=>{})}
     else if(id==="ordersPanel"){
       // Tabs and launch shortcuts can change filters without invalidating cached data.
@@ -2513,7 +2514,7 @@ function openMarketplaceProduct(id){
   // Keep product cards on the stable details page; immersive mode is opt-in.
 
   afterPaint(()=>{
-    if(marketProductCurrent?.id!==p.id)return;
+    if(activePanelId!=="marketProductPanel"||marketProductCurrent?.id!==p.id)return;
     const ownImages=[
       p.primary_image_url,
       ...(Array.isArray(p.image_urls)?p.image_urls:[])
@@ -2524,7 +2525,7 @@ function openMarketplaceProduct(id){
       ...variants.map(v=>({id:v.id,url:v.primary_image_url||(Array.isArray(v.image_urls)?v.image_urls.find(Boolean):"")||"",name:v.name||"Similar product",current:false,label:"Similar option"}))
     ].filter(x=>x.url);
 
-    if(slides.length){
+    if(slides.length>1||(!primaryImage&&slides.length)){
       $("marketProductImage").innerHTML='<div class="mpd-swipe" id="marketProductSwipe">'+slides.map((s,i)=>
         '<button type="button" class="mpd-slide'+(s.current?" current":"")+'" data-variant-product="'+esc(s.id)+'" aria-label="'+esc(s.name)+'">'+
           '<img src="'+esc(s.url)+'" alt="'+esc(s.name)+'" loading="'+(i===0?"eager":"lazy")+'" '+(i===0?'fetchpriority="high" ':'')+'decoding="async">'+
@@ -2764,23 +2765,8 @@ if($("marketHomeSearch"))$("marketHomeSearch").onfocus=e=>renderMarketSearchAssi
 if($("marketHomeSearch"))$("marketHomeSearch").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();submitMarketSearch()}else if(e.key==="Escape"){$("marketSearchAssist")?.classList.add("hide");e.currentTarget.setAttribute("aria-expanded","false")}};
 document.addEventListener("click",e=>{if(!e.target.closest(".market-search-wrap")){$("marketSearchAssist")?.classList.add("hide");$("marketHomeSearch")?.setAttribute("aria-expanded","false")}});
 document.addEventListener("pointerdown",e=>{
- const p=e.target.closest("[data-mh-product]");
- if(p){
-   // The card opens in-app details. Warming its image helps, but fetching an
-   // entire seller page here competes for mobile bandwidth.
-   warmMarketplaceProduct(p.dataset.mhProduct);
- }
  const store=e.target.closest("[data-mh-store]");
- if(store)prefetchDocument(sellerStoreUrlFromSlug(store.dataset.mhStore));
- const sellerHome=e.target.closest("[data-home-seller-product]");
- if(sellerHome){
-   const item=marketSellerProducts.find(x=>String(x.id)===String(sellerHome.dataset.homeSellerProduct));
-   prefetchDocument(sellerStoreProductUrl(item));
- }
-},{passive:true});
-document.addEventListener("touchstart",e=>{
- const p=e.target.closest("[data-mh-product]");
- if(p)warmMarketplaceProduct(p.dataset.mhProduct);
+ if(store&&!e.target.closest("[data-mh-product],[data-home-seller-product]"))prefetchDocument(sellerStoreUrlFromSlug(store.dataset.mhStore));
 },{passive:true});
 
 function showOfflineProductNotice(){
@@ -2796,7 +2782,7 @@ document.addEventListener("click",async e=>{
  const savedMarket=e.target.closest("[data-saved-market]");if(savedMarket){const item=marketSellerProducts.find(x=>String(x.id)===String(savedMarket.dataset.savedMarket));const store=marketStores.find(s=>s.id===item?.store_id);if(store)rememberRecentStore(store);if(item)openMarketplaceProduct(item.id);else showToast("Product unavailable.");return}
  const variant=e.target.closest("[data-variant-product]");if(variant&&variant.dataset.variantProduct!==marketProductCurrent?.id){openMarketplaceProduct(variant.dataset.variantProduct);return}
  const legacy=e.target.closest("[data-legacy-market-product]");if(legacy){openProduct(legacy.dataset.legacyMarketProduct);return}
- const p=e.target.closest("[data-mh-product]");if(p){const item=marketSellerProducts.find(x=>String(x.id)===String(p.dataset.mhProduct));if(!item){showToast("Product unavailable.");return}const store=marketStores.find(s=>String(s.id)===String(item.store_id));openMarketplaceProduct(item.id);if(store)rememberRecentStore(store);return}
+ const p=e.target.closest("[data-mh-product]");if(p){const item=marketSellerProducts.find(x=>String(x.id)===String(p.dataset.mhProduct));if(!item){showToast("Product unavailable.");return}const store=marketStores.find(s=>String(s.id)===String(item.store_id));openMarketplaceProduct(item.id);if(store)afterPaint(()=>rememberRecentStore(store));return}
  const m=e.target.closest("[data-mh-message]");if(m){showPanel("messagesPanel");try{const out=await messageApi({action:"start",store_id:m.dataset.mhMessage,subject:"Store enquiry"});await openMessageConversation(out.conversation.id)}catch(err){showToast(err.message||"Could not open store chat")}return}
  const v=e.target.closest("[data-mh-store]");if(v){
    const st=marketStores.find(s=>s.slug===v.dataset.mhStore||s.id===v.dataset.mhStore);
