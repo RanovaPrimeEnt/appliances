@@ -1,20 +1,15 @@
-# RANOVA Native Customer — isolated Expo foundation
+# RANOVA Live Market — official Android and iOS codebase
 
-This is a **new native React Native/Expo client**, not a replacement for the existing hosted website, WebView Android/iOS apps, or Supabase Edge Functions.
+The Expo application in this directory is the primary mobile development target. Existing hosted and wrapper applications remain intact until migration and release validation are complete.
 
-## Local development
+## Development
 
-1. Install Node.js LTS.
-2. In this directory run `npm install`.
-3. Copy `.env.example` to `.env` and enter the **existing RANOVA** Supabase project URL and **publishable** key (never service_role or secret keys).
-4. Run `npx expo start --clear`; open using Expo Go on a compatible device.
-5. Verify that active products appear, or inspect the displayed RLS/database error.
+Use Node.js LTS, install dependencies with npm, configure `.env` using the existing marketplace project URL and publishable key only, and run `npx expo start`. On Windows PowerShell use `npx.cmd expo start`.
 
-## Scope and limitations
+## Marketplace contracts
 
-- First milestone is **read-only** product connectivity against `public.products` from migration 001.
-- No payments, orders, checkout, seller functions, or production authentication have been migrated.
-- Existing marketplace code remains the source of truth for current business rules.
-- Do not publish or distribute this prototype as the finished RANOVA application.
-- Before public release: review current database schema and RLS, test on devices, add native auth and checkout, and configure EAS signing.
-- Expo dependency versions and device compatibility must be validated with `npx expo-doctor` and `npx expo install --check` after installation.
+Read active `ranova_seller_products` and `ranova_seller_stores` through existing RLS. Do not rename database tables, expose privileged keys, or implement client-side payment authority. Existing server functions remain the source of truth for order, payment and seller operations.
+
+## Release gates
+
+Catalog and navigation are implemented but require device verification. Authentication, cart, checkout, seller operations, orders and messaging must be migrated and tested before release. Verify existing store application identifiers and signing before changing them. Run Expo Doctor and Android/iOS device tests; do not distribute incomplete builds as production releases.
