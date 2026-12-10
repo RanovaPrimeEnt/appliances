@@ -1431,7 +1431,7 @@ function renderRecent(){const map=new Map(products.map(p=>[p.id,p]));const list=
 document.addEventListener("click",async e=>{
   const sellerHome=e.target.closest("[data-home-seller-product]");
   if(sellerHome){
-    const p=marketSellerProducts.find(x=>x.id===sellerHome.dataset.homeSellerProduct);
+    const p=marketSellerProducts.find(x=>String(x.id)===String(sellerHome.dataset.homeSellerProduct));
     if(p)openMarketplaceProduct(p.id);else showToast("Product unavailable.");
     return;
   }
@@ -1528,7 +1528,7 @@ function renderSimpleDiscoveryProduct(p,keepOrigin=false){
   $("simpleDiscoveryAdd").dataset.productId=p.id;
 }
 async function openProduct(id){
-  const p=products.find(x=>x.id===id);if(!p)return;
+  const p=products.find(x=>String(x.id)===String(id));if(!p){showToast("Product unavailable. Refresh and try again.");return;}
   simpleDiscoveryProductId=p.id;
   simpleDiscoveryOrigin=activePanelId||"homePanel";
   const image=imageFor(p);
@@ -2494,7 +2494,7 @@ function paintMarketplaceProductDetails(p,store){
   updateMarketProductTotal();
 }
 function openMarketplaceProduct(id){
-  const p=marketSellerProducts.find(x=>x.id===id);if(!p)return;
+  const p=marketSellerProducts.find(x=>String(x.id)===String(id));if(!p){showToast("Product unavailable. Refresh the marketplace and try again.");return;}
   const store=marketStores.find(s=>s.id===p.store_id)||{};
   marketProductCurrent=p;if(activePanelId!=="marketProductPanel")marketProductOrigin=activePanelId||"marketplaceHomePanel";
 
@@ -2774,7 +2774,7 @@ document.addEventListener("pointerdown",e=>{
  if(store)prefetchDocument(sellerStoreUrlFromSlug(store.dataset.mhStore));
  const sellerHome=e.target.closest("[data-home-seller-product]");
  if(sellerHome){
-   const item=marketSellerProducts.find(x=>x.id===sellerHome.dataset.homeSellerProduct);
+   const item=marketSellerProducts.find(x=>String(x.id)===String(sellerHome.dataset.homeSellerProduct));
    prefetchDocument(sellerStoreProductUrl(item));
  }
 },{passive:true});
@@ -2793,10 +2793,10 @@ function showOfflineProductNotice(){
 
 document.addEventListener("click",async e=>{
  const marketSave=e.target.closest("[data-market-save]");if(marketSave){e.preventDefault();e.stopPropagation();await toggleMarketplaceSaved(marketSave.dataset.marketSave);return}
- const savedMarket=e.target.closest("[data-saved-market]");if(savedMarket){const item=marketSellerProducts.find(x=>x.id===savedMarket.dataset.savedMarket);const store=marketStores.find(s=>s.id===item?.store_id);if(store)rememberRecentStore(store);if(item)openMarketplaceProduct(item.id);else showToast("Product unavailable.");return}
+ const savedMarket=e.target.closest("[data-saved-market]");if(savedMarket){const item=marketSellerProducts.find(x=>String(x.id)===String(savedMarket.dataset.savedMarket));const store=marketStores.find(s=>s.id===item?.store_id);if(store)rememberRecentStore(store);if(item)openMarketplaceProduct(item.id);else showToast("Product unavailable.");return}
  const variant=e.target.closest("[data-variant-product]");if(variant&&variant.dataset.variantProduct!==marketProductCurrent?.id){openMarketplaceProduct(variant.dataset.variantProduct);return}
  const legacy=e.target.closest("[data-legacy-market-product]");if(legacy){openProduct(legacy.dataset.legacyMarketProduct);return}
- const p=e.target.closest("[data-mh-product]");if(p){const item=marketSellerProducts.find(x=>x.id===p.dataset.mhProduct);if(!item){showToast("Product unavailable.");return}const store=marketStores.find(s=>s.id===item.store_id);if(store)rememberRecentStore(store);openMarketplaceProduct(item.id);return}
+ const p=e.target.closest("[data-mh-product]");if(p){const item=marketSellerProducts.find(x=>String(x.id)===String(p.dataset.mhProduct));if(!item){showToast("Product unavailable.");return}const store=marketStores.find(s=>String(s.id)===String(item.store_id));openMarketplaceProduct(item.id);if(store)rememberRecentStore(store);return}
  const m=e.target.closest("[data-mh-message]");if(m){showPanel("messagesPanel");try{const out=await messageApi({action:"start",store_id:m.dataset.mhMessage,subject:"Store enquiry"});await openMessageConversation(out.conversation.id)}catch(err){showToast(err.message||"Could not open store chat")}return}
  const v=e.target.closest("[data-mh-store]");if(v){
    const st=marketStores.find(s=>s.slug===v.dataset.mhStore||s.id===v.dataset.mhStore);
