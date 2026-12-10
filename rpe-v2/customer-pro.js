@@ -39,8 +39,8 @@ function openOverlay(id,title,html){
 /* 1,2,7 — checkout/payment/purchase protection */
 function upgradeCheckout(){
   const send=$q("#sendOrder");if(send){
-    send.textContent="Proceed to payment";
-    send.setAttribute("aria-label","Proceed directly to secure payment");
+    if(send.textContent!=="Proceed to payment")send.textContent="Proceed to payment";
+    if(send.getAttribute("aria-label")!=="Proceed directly to secure payment")send.setAttribute("aria-label","Proceed directly to secure payment");
   }
   const foot=$q(".drawer-foot");
   if(foot && !$q(".rpe-cart-groups",foot)){
@@ -49,17 +49,24 @@ function upgradeCheckout(){
   }
   renderCartGroups();
 }
+const cartGroupMarkup=new WeakMap();
+function updateCartGroupMarkup(host,markup){
+  const previous=cartGroupMarkup.get(host);
+  if(previous?.markup===markup && previous.rendered===host.innerHTML)return;
+  host.innerHTML=markup;
+  cartGroupMarkup.set(host,{markup,rendered:host.innerHTML});
+}
 function renderCartGroups(){
   const host=$q("#rpeCartSellerGroups");if(!host)return;
   let items=[];try{items=cartItems||[]}catch{}
-  if(!items.length){host.innerHTML='<div class="rpe-cart-group"><span>Your cart is ready for products</span><b>—</b></div>';return}
+  if(!items.length){updateCartGroupMarkup(host,'<div class="rpe-cart-group"><span>Your cart is ready for products</span><b>—</b></div>');return}
   const groups=new Map();
   items.forEach(i=>{
     const name=i.store_name||i.seller_name||i.ranova_seller_stores?.store_name||i.product?.store_name||"RANOVA Store";
     const amount=Number(i.unit_price||i.price||i.product?.price||0)*Number(i.quantity||1);
     groups.set(name,(groups.get(name)||0)+amount);
   });
-  host.innerHTML=[...groups].map(([n,a])=>'<div class="rpe-cart-group"><span>'+safe(n)+'</span><b>'+money(a)+'</b></div>').join("");
+  updateCartGroupMarkup(host,[...groups].map(([n,a])=>'<div class="rpe-cart-group"><span>'+safe(n)+'</span><b>'+money(a)+'</b></div>').join(""));
 }
 function enhancePaymentReceived(){
   const modal=$q("#paymentReceivedOverlay")||$q('[id*="paymentReceived"]');if(!modal)return;
