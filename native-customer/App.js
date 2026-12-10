@@ -5,7 +5,9 @@ import {isConfigured,supabase} from './src/supabase';
 const price=p=>p.price==null?'Ask seller':(p.currency||'GHS')+' '+p.price;
 function Photo({product,large=false}){
   const uri=product.primary_image_url;
-  return typeof uri==='string'&&uri.startsWith('https://')?<Image source={{uri}} style={large?styles.large:styles.photo} resizeMode="contain"/>:<View style={[large?styles.large:styles.photo,styles.placeholder]}><Text>Product image unavailable</Text></View>;
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>setFailed(false),[uri]);
+  return !failed&&typeof uri==='string'&&uri.startsWith('https://')?<Image source={{uri}} onError={()=>setFailed(true)} style={large?styles.large:styles.photo} resizeMode="contain"/>:<View style={[large?styles.large:styles.photo,styles.placeholder]}><Text>Product image unavailable</Text></View>;
 }
 export default function App(){
   const [products,setProducts]=useState([]),[stores,setStores]=useState([]),[selected,setSelected]=useState(null);
@@ -30,14 +32,14 @@ export default function App(){
   const names=useMemo(()=>new Map(stores.map(s=>[String(s.id),s.store_name])),[stores]);
   const rows=useMemo(()=>products.filter(p=>[p.name,p.category,names.get(String(p.store_id))].some(v=>String(v||'').toLowerCase().includes(query.trim().toLowerCase()))),[products,names,query]);
   return <SafeAreaView style={styles.root}><StatusBar barStyle="dark-content"/>
-    <View style={styles.header}><Text style={styles.brand}>RANOVA</Text><Text style={styles.sub}>Live Market · Development preview</Text></View>
+    <View style={styles.header}><Text style={styles.brand}>RANOVA</Text><Text style={styles.sub}>Live Market</Text></View>
     {selected?<ScrollView contentContainerStyle={styles.list}>
       <TouchableOpacity accessibilityRole="button" onPress={()=>setSelected(null)} style={styles.button}><Text style={styles.buttonText}>Back to marketplace</Text></TouchableOpacity>
       <Photo product={selected} large/><Text style={styles.name}>{selected.name}</Text><Text style={styles.price}>{price(selected)}</Text>
       <Text>{names.get(String(selected.store_id))||'Marketplace seller'}</Text><Text>{selected.category||''}</Text>
       <Text style={styles.notice}>{selected.description||selected.short_description||'Contact seller for details.'}</Text>
       <Text>Availability: {selected.stock_status||'Check with seller'}</Text>
-      <Text style={styles.notice}>Purchasing is not enabled in this development preview.</Text>
+      <Text style={styles.notice}>Online purchasing is currently unavailable.</Text>
     </ScrollView>:<>
       <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder="Search products or stores" accessibilityLabel="Search marketplace"/>
       {state==='loading'&&<ActivityIndicator size="large" color="#176B61"/>}
