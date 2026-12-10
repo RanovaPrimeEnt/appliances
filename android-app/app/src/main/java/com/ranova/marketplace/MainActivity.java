@@ -138,6 +138,24 @@ public class MainActivity extends Activity {
     }
 
     private void handleWebPermissionRequest(PermissionRequest request) {
+        Uri origin = request.getOrigin();
+        if (!"https".equalsIgnoreCase(origin.getScheme()) ||
+                !"ranovaprimeent.github.io".equalsIgnoreCase(origin.getHost()) ||
+                (origin.getPort() != -1 && origin.getPort() != 443)) {
+            request.deny();
+            return;
+        }
+        for (String resource : request.getResources()) {
+            if (!PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource) &&
+                    !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
+                request.deny();
+                return;
+            }
+        }
+        if (request.getResources().length == 0 || pendingWebPermissionRequest != null) {
+            request.deny();
+            return;
+        }
         boolean needsCamera = false;
         boolean needsMicrophone = false;
 
@@ -178,7 +196,7 @@ public class MainActivity extends Activity {
 
         if (requestCode != WEB_PERMISSION_REQUEST || pendingWebPermissionRequest == null) return;
 
-        boolean allGranted = true;
+        boolean allGranted = grantResults.length > 0;
         for (int result : grantResults) {
             if (result != PackageManager.PERMISSION_GRANTED) {
                 allGranted = false;
