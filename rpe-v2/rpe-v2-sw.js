@@ -1,5 +1,8 @@
-const CACHE="ranova-rpe-v2-shell-v103";
-const IMAGE_CACHE="ranova-rpe-v2-images-v1";
+const CACHE="ranova-rpe-v2-shell-v104";
+const IMAGE_CACHE="ranova-rpe-v2-images-v2";
+const MAX_IMAGES=200;
+const BASE=new URL("./",self.location.href);
+const resolve=path=>new URL(path,BASE).href;
 const CORE=[
   "../all/fonts/inter-0.woff2",
   "../all/fonts/inter-1.woff2",
@@ -36,101 +39,123 @@ const CORE=[
   "./admin-app.webmanifest"
 ];
 
-self.addEventListener("install",event=>{
-  event.waitUntil((async()=>{
-    try{
-      const cache=await caches.open(CACHE);
-      await cache.addAll(CORE.map(url=>new Request(url,{cache:"reload"})));
-      const snap=await (await cache.match("./offline-marketplace.json")).json();
-      const urls=[...new Set([
-        ...(snap.products||[]).map(p=>p.primary_image_url),
-        ...(snap.stores||[]).flatMap(s=>[s.logo_url,s.banner_url])
-      ].filter(Boolean))].slice(0,140);
-      const imageCache=await caches.open(IMAGE_CACHE);
-      for(let i=0;i<urls.length;i+=8){
-        await Promise.allSettled(urls.slice(i,i+8).map(async url=>{
-          const req=new Request(url,{mode:new URL(url,self.location.href).origin===self.location.origin?"same-origin":"no-cors",cache:"reload"});
-          const res=await fetch(req);
-          if(res&&(res.ok||res.type==="opaque"))await imageCache.put(req,res.clone());
-        }));
-      }
-    }catch{}
-    await self.skipWaiting();
-  })());
-});
 
-self.addEventListener("activate",event=>{
-  event.waitUntil(
-    caches.keys().then(keys=>Promise.all(
-      keys.filter(k=>k.startsWith("ranova-")&&k!==CACHE&&k!==IMAGE_CACHE).map(k=>caches.delete(k))
-    )).then(()=>self.clients.claim())
-  );
-});
-
-async function networkFirst(request){
-  try{
-    const fresh=await fetch(request,{cache:"no-store"});
-    if(fresh&&fresh.ok){
-      const cache=await caches.open(CACHE);
-      cache.put(request,fresh.clone()).catch(()=>{});
-    }
-    return fresh;
-  }catch(err){
-    const cached=await caches.match(request);
-    if(cached)return cached;
-    // Timestamped CSS URLs must still work from the pre-cached stylesheet offline.
-    if(new URL(request.url).pathname.endsWith("/customer-pro.css")){
-      const offlineCss=await caches.match("./customer-pro.css?v=20261103-checkout-layout");
-      if(offlineCss)return offlineCss;
-    }
-    if(request.mode==="navigate"){
-      const fallback=await caches.match("./index.html");
-      if(fallback)return fallback;
-    }
-    throw err;
+const STATIC_URLS=new Set(CORE.map(resolve));
+const STATIC_PATHS=new Set([...STATIC_URLS].map(url=>new URL(url).pathname));
+function isStatic(url){
+  return url.origin===BASE.origin && STATIC_PATHS.has(url.pathname);
+}
+function isPublicImage(url){
+  return url.protocol==="https:" && (url.origin===BASE.origin
+    ? (url.pathname.startsWith(new URL("../all/images/",BASE).pathname)||STATIC_PATHS.has(url.pathname))
+    : url.pathname.includes("/storage/v1/object/public/")) &&
+    ![...url.searchParams.keys()].some(k=>/token|signature|credential|key|auth/i.test(k));
+}
+let imageWrites=Promise.resolve();
+function storeImage(cache,request,response){
+  const work=imageWrites.then(async()=>{
+    await cache.put(request,response);
+    const keys=await cache.keys();
+    for(const key of keys.slice(0,Math.max(0,keys.length-MAX_IMAGES)))await cache.delete(key);
+  });
+  imageWrites=work.catch(()=>{});
+  return work;
+}
+async function warmImages(urls){
+  const cache=await caches.open(IMAGE_CACHE);
+  const unique=[...new Set(urls)].filter(value=>{
+    try{return isPublicImage(new URL(value,BASE));}catch{return false;}
+  }).slice(0,140);
+  for(let i=0;i<unique.length;i+=8){
+    await Promise.allSettled(unique.slice(i,i+8).map(async value=>{
+      const url=new URL(value,BASE);
+      const req=new Request(url.href,{mode:url.origin===BASE.origin?"same-origin":"no-cors",credentials:"omit"});
+      if(await cache.match(req))return;
+      const res=await fetch(req);
+      if(res.ok||res.type==="opaque")await storeImage(cache,req,res);
+    }));
   }
 }
-
+self.addEventListener("install",event=>{
+  event.waitUntil((async()=>{
+    const cache=await caches.open(CACHE);
+    try{
+      await cache.addAll(CORE.map(url=>new Request(resolve(url),{cache:"reload",credentials:"omit"})));
+    }catch(error){
+      await caches.delete(CACHE);
+      console.error("RANOVA shell installation failed",error);
+      throw error;
+    }
+    // Image warming is optional and must not block a valid shell.
+  })());
+});
+self.addEventListener("activate",event=>{
+  event.waitUntil((async()=>{
+    const keys=await caches.keys();
+    await Promise.all(keys.filter(k=>
+      (k.startsWith("ranova-rpe-v2-shell-")||k.startsWith("ranova-rpe-v2-images-"))&&k!==CACHE&&k!==IMAGE_CACHE
+    ).map(k=>caches.delete(k)));
+    await self.clients.claim();
+    try{
+      const cache=await caches.open(CACHE);
+      const snap=await (await cache.match(resolve("./offline-marketplace.json"))).json();
+      await warmImages([...(snap.products||[]).map(p=>p.primary_image_url),...(snap.stores||[]).flatMap(s=>[s.logo_url,s.banner_url])].filter(Boolean));
+    }catch(error){console.warn("RANOVA optional image warming failed",error);}
+  })());
+});
+async function networkFirst(request){
+  const cache=await caches.open(CACHE);
+  try{
+    const fresh=await fetch(request,{cache:"no-store"});
+    if(fresh.ok){
+      if(STATIC_URLS.has(request.url)&&!/private|no-store/i.test(fresh.headers.get("Cache-Control")||"")){
+        try{await cache.put(request,fresh.clone());}catch(error){console.warn("RANOVA cache write failed",error);}
+      }
+      return fresh;
+    }
+    if(fresh.status<500)return fresh;
+    const fallback=await cache.match(request);
+    return fallback||fresh;
+  }catch(error){
+    const cached=await cache.match(request);
+    if(cached)return cached;
+    const url=new URL(request.url);
+    if(url.pathname===new URL("customer-pro.css",BASE).pathname){
+      const css=await cache.match(resolve("./customer-pro.css?v=20261103-checkout-layout"));
+      if(css)return css;
+    }
+    if(request.mode==="navigate" && [BASE.pathname,new URL("index.html",BASE).pathname].includes(url.pathname)){
+      const fallback=await cache.match(resolve("./index.html"));
+      if(fallback)return fallback;
+    }
+    throw error;
+  }
+}
 async function imageCacheFirst(request){
   const cache=await caches.open(IMAGE_CACHE);
-  const hit=await cache.match(request);
-  if(hit){
-    if(self.navigator?.onLine!==false)fetch(request).then(r=>{if(r&&r.ok||r&&r.type==="opaque")cache.put(request,r.clone()).catch(()=>{})}).catch(()=>{});
-    return hit;
-  }
+  const publicRequest=new Request(request.url,{mode:new URL(request.url).origin===BASE.origin?"same-origin":"no-cors",credentials:"omit"});
+  const hit=await cache.match(publicRequest);
+  if(hit)return hit;
   try{
-    const fresh=await fetch(request);
-    if(fresh&&(fresh.ok||fresh.type==="opaque"))cache.put(request,fresh.clone()).catch(()=>{});
+    const fresh=await fetch(publicRequest);
+    if(fresh.ok||fresh.type==="opaque"){
+      try{await storeImage(cache,publicRequest,fresh.clone());}catch(error){console.warn("RANOVA image cache write failed",error);}
+    }
     return fresh;
-  }catch(err){
-    return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="100%" height="100%" fill="%23f1f1f1"/><path d="M110 250l55-70 42 46 34-39 49 63z" fill="%23c4cbc8"/><circle cx="165" cy="130" r="22" fill="%23c4cbc8"/></svg>',{headers:{"Content-Type":"image/svg+xml"}});
+  }catch(error){
+    return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="100%" height="100%" fill="#f1f1f1"/></svg>',{headers:{"Content-Type":"image/svg+xml"}});
   }
 }
 self.addEventListener("fetch",event=>{
   const req=event.request;
-  if(req.method!=="GET")return;
+  if(req.method!=="GET"||req.headers.has("authorization")||req.headers.has("range"))return;
   const url=new URL(req.url);
-  if(req.destination==="image"){event.respondWith(imageCacheFirst(req));return}
-  if(url.origin!==location.origin)return;
-  if(!url.pathname.startsWith("/appliances/rpe-v2/")&&!url.pathname.startsWith("/appliances/all/fonts/")&&!url.pathname.startsWith("/appliances/all/ranova-typography."))return;
-  event.respondWith(networkFirst(req));
+  if(req.destination==="image"&&isPublicImage(url)){event.respondWith(imageCacheFirst(req));return;}
+  if(isStatic(url))event.respondWith(networkFirst(req));
 });
-
 self.addEventListener("message",event=>{
-  if(event.data&&event.data.type==="SKIP_WAITING"){self.skipWaiting();return}
-  if(event.data&&event.data.type==="CACHE_MARKET_IMAGES"&&Array.isArray(event.data.urls)){
-    const urls=[...new Set(event.data.urls.filter(x=>/^https?:\/\//i.test(String(x))))].slice(0,120);
-    event.waitUntil((async()=>{
-      const cache=await caches.open(IMAGE_CACHE);
-      for(let i=0;i<urls.length;i+=8){
-        await Promise.allSettled(urls.slice(i,i+8).map(async url=>{
-          try{
-            const req=new Request(url,{mode:"no-cors",cache:"reload"});
-            const res=await fetch(req);
-            if(res&&(res.ok||res.type==="opaque"))await cache.put(req,res.clone());
-          }catch{}
-        }));
-      }
-    })());
+  if(event.data?.type==="SKIP_WAITING"){event.waitUntil(self.skipWaiting());return;}
+  if(event.data?.type==="CACHE_MARKET_IMAGES"&&Array.isArray(event.data.urls)){
+    event.waitUntil(warmImages(event.data.urls.filter(x=>typeof x==="string")).catch(error=>console.warn("RANOVA image warming failed",error)));
   }
 });
